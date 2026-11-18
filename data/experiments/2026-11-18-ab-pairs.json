@@ -40,6 +40,25 @@
    "same_fix": false,
    "verdict": "equal cost; map surfaced the unmounted-drive requirement",
    "n": 2
+  },
+  {
+   "id": 3,
+   "task": "show/hide eye on password fields",
+   "risk": "low ui",
+   "map_arm": {
+    "tokens": 65521,
+    "map_lookups": 3,
+    "lookups_changed_approach": 0,
+    "score_of_5": 4.5
+   },
+   "memory_arm": {
+    "tokens": 67549,
+    "recalls": 1,
+    "score_of_5": 4
+   },
+   "same_fix": true,
+   "verdict": "no meaningful difference",
+   "n": 3
   }
  ]
 }
