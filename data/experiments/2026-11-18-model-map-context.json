@@ -348,5 +348,12 @@
   "completion_tokens": 59,
   "q": "Which map node records the verify screen",
   "answer": "The map node that records the verify screen Continue link change and set-password Step 2 of 2 is BS-OB2 [done] Onboarding: verify screen Continue goes to /admin"
+ },
+ {
+  "model": "commander micro (local qwen2.5-coder:3b/qwen2.5:3b via Commander) + auto map",
+  "arm": "map",
+  "ok_count": 4,
+  "of": 5,
+  "note": "BAD one was PermProfilesModerate vs profiles:moderate string; run after wiring map into Commander"
  }
 ]
