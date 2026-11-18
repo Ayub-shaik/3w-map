@@ -78,6 +78,25 @@
    "same_fix": true,
    "verdict": "equal",
    "n": 4
+  },
+  {
+   "id": 5,
+   "task": "onboarding audit + biggest fix",
+   "risk": "medium ui",
+   "map_arm": {
+    "tokens": 85396,
+    "map_lookups": 4,
+    "lookups_changed_approach": 0,
+    "score_of_5": 4
+   },
+   "memory_arm": {
+    "tokens": 85563,
+    "recalls": 1,
+    "score_of_5": 4.5
+   },
+   "same_fix": false,
+   "verdict": "memory arm slightly better (covered next-step check); tokens equal",
+   "n": 5
   }
  ]
 }
