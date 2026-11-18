@@ -1,0 +1,352 @@
+[
+ {
+  "model": "local:commander-worker",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 1.9,
+  "prompt_tokens": 193,
+  "completion_tokens": 27,
+  "q": "Which map node records the fix for the o",
+  "answer": "Fix for orphan upload sweep deleting attached media recorded in `media_fixer.py` at line 123; not done."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "map",
+  "ok": true,
+  "secs": 10.0,
+  "prompt_tokens": 761,
+  "completion_tokens": 46,
+  "q": "Which map node records the fix for the o",
+  "answer": "The map node `BS-076 [done] Orphan upload sweep must treat any media_files reference as attached` records the fix for the issue. It is marked as `[done]`, indic"
+ },
+ {
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 7.0,
+  "prompt_tokens": 696,
+  "completion_tokens": 873,
+  "q": "Which map node records the fix for the o",
+  "answer": "The map node `BS-076` records the fix for the orphan upload sweep, and its status is `[done]`."
+ },
+ {
+  "model": "inclusionai/ling-3.2-flash:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 29.1,
+  "prompt_tokens": 688,
+  "completion_tokens": 200,
+  "q": "Which map node records the fix for the o",
+  "answer": "The fix is recorded in map node **BS-076** \u2014 \"Orphan upload sweep must treat any media_files reference as attached (profile photo, wall photo, portfolio)\" \u2014 whi"
+ },
+ {
+  "model": "openai/gpt-oss-20b",
+  "arm": "map",
+  "ok": true,
+  "secs": 2.9,
+  "prompt_tokens": 678,
+  "completion_tokens": 163,
+  "q": "Which map node records the fix for the o",
+  "answer": "The fix is recorded in map node **BS\u2011076**.   It is marked **[done]**."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 1.3,
+  "prompt_tokens": 93,
+  "completion_tokens": 12,
+  "q": "Which map node records the fix for the o",
+  "answer": "I don't have enough context to answer your question."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "map",
+  "ok": true,
+  "secs": 0.9,
+  "prompt_tokens": 640,
+  "completion_tokens": 25,
+  "q": "Which map node records the fix for the o",
+  "answer": "The map node that records the fix for the orphan upload sweep is BS-076. It is marked as [done]."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 2.9,
+  "prompt_tokens": 192,
+  "completion_tokens": 35,
+  "q": "Which permission guards the bio moderati",
+  "answer": "The exact permission guarding the bio moderation admin routes is not provided in the context. A bug found in BS-077 is also not specified in the given context."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "map",
+  "ok": false,
+  "secs": 0,
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "q": "Which permission guards the bio moderati",
+  "answer": "ERROR HTTP 400 {\"error\":{\"message\":\"openrouter/google/gemini-nano-banana-2.1 is a paid OpenRout"
+ },
+ {
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "arm": "map",
+  "ok": false,
+  "secs": 7.8,
+  "prompt_tokens": 681,
+  "completion_tokens": 900,
+  "q": "Which permission guards the bio moderati",
+  "answer": ""
+ },
+ {
+  "model": "inclusionai/ling-3.2-flash:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 5.7,
+  "prompt_tokens": 674,
+  "completion_tokens": 226,
+  "q": "Which permission guards the bio moderati",
+  "answer": "The bio moderation admin routes are guarded by the `profiles:moderate` permission. The BS-077 bug was that `profiles:moderate` was missing from AllPerms, so the"
+ },
+ {
+  "model": "openai/gpt-oss-20b",
+  "arm": "map",
+  "ok": true,
+  "secs": 3.1,
+  "prompt_tokens": 673,
+  "completion_tokens": 210,
+  "q": "Which permission guards the bio moderati",
+  "answer": "The bio\u2011moderation admin routes are guarded by the **`profiles:moderate`** permission.   In BS\u2011077 the bug was that `profiles:moderate` was missing from the `Al"
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 2.3,
+  "prompt_tokens": 70,
+  "completion_tokens": 12,
+  "q": "Which permission guards the bio moderati",
+  "answer": "I don't have enough context to answer the question."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "map",
+  "ok": false,
+  "secs": 11.2,
+  "prompt_tokens": 615,
+  "completion_tokens": 78,
+  "q": "Which permission guards the bio moderati",
+  "answer": "The permission that guards the bio moderation admin routes is \"profiles:moderate\" which is missing from the \"All\" permission, causing a 403 error for everyone. "
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 7.6,
+  "prompt_tokens": 192,
+  "completion_tokens": 31,
+  "q": "Which public endpoint resends the confir",
+  "answer": "The public endpoint for sending a confirmation email to an unverified sign-up is `/api/confirm-email`. The cooldown period is 24 hours."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "map",
+  "ok": false,
+  "secs": 5.6,
+  "prompt_tokens": 919,
+  "completion_tokens": 34,
+  "q": "Which public endpoint resends the confir",
+  "answer": "BS-016 [unverified] Auth recovery: Forgot password, verified email (Resend), Google first-time then 202 for any request."
+ },
+ {
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "arm": "map",
+  "ok": false,
+  "secs": 9.8,
+  "prompt_tokens": 839,
+  "completion_tokens": 881,
+  "q": "Which public endpoint resends the confir",
+  "answer": "The public endpoint that resends the confirmation email is `POST /api/v1/auth/resend-confirm`, as documented in BS-OB3. The entry specifies it returns a 202 sta"
+ },
+ {
+  "model": "inclusionai/ling-3.2-flash:free",
+  "arm": "map",
+  "ok": false,
+  "secs": 13.0,
+  "prompt_tokens": 823,
+  "completion_tokens": 261,
+  "q": "Which public endpoint resends the confir",
+  "answer": "The public endpoint is POST /api/v1/auth/resend-confirm, listed under BS-OB3 [done] (\"Public resend-confirm route... same 202 for any...\"). However, the context"
+ },
+ {
+  "model": "openai/gpt-oss-20b",
+  "arm": "map",
+  "ok": false,
+  "secs": 3.4,
+  "prompt_tokens": 794,
+  "completion_tokens": 187,
+  "q": "Which public endpoint resends the confir",
+  "answer": "I\u2019m sorry, but the provided context does not include information about a cooldown period for the public resend\u2011confirmation endpoint."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 1.5,
+  "prompt_tokens": 92,
+  "completion_tokens": 52,
+  "q": "Which public endpoint resends the confir",
+  "answer": "I don't have enough information to provide a specific answer. However, I can suggest that you might be referring to the \"resend_confirmation\" endpoint in the Tw"
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "map",
+  "ok": false,
+  "secs": 2.4,
+  "prompt_tokens": 756,
+  "completion_tokens": 60,
+  "q": "Which public endpoint resends the confir",
+  "answer": "There is no information about the cooldown for the public endpoint that resends the confirmation email to an unverified sign-up. However, the endpoint is descri"
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 1.6,
+  "prompt_tokens": 185,
+  "completion_tokens": 27,
+  "q": "Which map node records the staff Get sta",
+  "answer": "The map node that records the staff Get started card on the admin landing page is `admin_landing_page_staff_get_started_card`."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "map",
+  "ok": false,
+  "secs": 0,
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "q": "Which map node records the staff Get sta",
+  "answer": "ERROR HTTP 400 {\"error\":{\"message\":\"openrouter/google/gemini-nano-banana-2.1 is a paid OpenRout"
+ },
+ {
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 6.3,
+  "prompt_tokens": 819,
+  "completion_tokens": 803,
+  "q": "Which map node records the staff Get sta",
+  "answer": "The map node that records the staff Get started card on the admin landing page is **BS-OB4**, described as: \"Staff landing /admin shows a Get started card (set "
+ },
+ {
+  "model": "inclusionai/ling-3.2-flash:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 4.2,
+  "prompt_tokens": 820,
+  "completion_tokens": 140,
+  "q": "Which map node records the staff Get sta",
+  "answer": "The map node is **BS-OB4** [done]: \"Staff landing /admin shows a Get started card (set password if code login has no password, complete profile) from the one /m"
+ },
+ {
+  "model": "openai/gpt-oss-20b",
+  "arm": "map",
+  "ok": true,
+  "secs": 3.0,
+  "prompt_tokens": 792,
+  "completion_tokens": 249,
+  "q": "Which map node records the staff Get sta",
+  "answer": "The map node that records the staff \u201cGet started\u201d card on the admin landing page is **BS-OB4**."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 2.7,
+  "prompt_tokens": 65,
+  "completion_tokens": 12,
+  "q": "Which map node records the staff Get sta",
+  "answer": "I don't have enough context to answer this question."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "map",
+  "ok": true,
+  "secs": 6.3,
+  "prompt_tokens": 735,
+  "completion_tokens": 22,
+  "q": "Which map node records the staff Get sta",
+  "answer": "The map node that records the staff Get started card on the admin landing page is BS-OB4."
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 1.2,
+  "prompt_tokens": 190,
+  "completion_tokens": 9,
+  "q": "Which map node records the verify screen",
+  "answer": "VerifyScreenContinueLinkChangeStep2Node"
+ },
+ {
+  "model": "local:commander-worker",
+  "arm": "map",
+  "ok": false,
+  "secs": 0,
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "q": "Which map node records the verify screen",
+  "answer": "ERROR HTTP 400 {\"error\":{\"message\":\"openrouter/google/gemini-nano-banana-2.1 is a paid OpenRout"
+ },
+ {
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 6.1,
+  "prompt_tokens": 850,
+  "completion_tokens": 591,
+  "q": "Which map node records the verify screen",
+  "answer": "The map node that records the verify screen Continue link change and set-password Step 2 of 2 is BS-OB2."
+ },
+ {
+  "model": "inclusionai/ling-3.2-flash:free",
+  "arm": "map",
+  "ok": true,
+  "secs": 6.2,
+  "prompt_tokens": 844,
+  "completion_tokens": 193,
+  "q": "Which map node records the verify screen",
+  "answer": "The map node is **BS-OB2** [done]: \"Onboarding: verify screen Continue goes to /admin/login (Now sign in); set-password shows Step 2 of 2 and a skip note.\" It t"
+ },
+ {
+  "model": "openai/gpt-oss-20b",
+  "arm": "map",
+  "ok": true,
+  "secs": 3.1,
+  "prompt_tokens": 807,
+  "completion_tokens": 202,
+  "q": "Which map node records the verify screen",
+  "answer": "The map node that records the verify screen Continue link change and the set\u2011password \u201cStep\u202f2 of\u202f2\u201d is **BS-OB2**."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "no-map",
+  "ok": false,
+  "secs": 0.8,
+  "prompt_tokens": 90,
+  "completion_tokens": 13,
+  "q": "Which map node records the verify screen",
+  "answer": "I don't have enough context to provide a specific answer."
+ },
+ {
+  "model": "meta-llama/llama-3.1-8b-instruct",
+  "arm": "map",
+  "ok": true,
+  "secs": 8.4,
+  "prompt_tokens": 750,
+  "completion_tokens": 59,
+  "q": "Which map node records the verify screen",
+  "answer": "The map node that records the verify screen Continue link change and set-password Step 2 of 2 is BS-OB2 [done] Onboarding: verify screen Continue goes to /admin"
+ }
+]
