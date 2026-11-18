@@ -97,6 +97,25 @@
    "same_fix": false,
    "verdict": "memory arm slightly better (covered next-step check); tokens equal",
    "n": 5
+  },
+  {
+   "id": 6,
+   "task": "onboarding verify + set-password (clubbed)",
+   "risk": "low ui",
+   "map_arm": {
+    "tokens": 65103,
+    "map_lookups": 2,
+    "lookups_changed_approach": 0,
+    "score_of_5": 4.5
+   },
+   "memory_arm": {
+    "tokens": 60650,
+    "recalls": 1,
+    "score_of_5": 4.5
+   },
+   "same_fix": true,
+   "verdict": "tie; memory arm 7% cheaper",
+   "n": 6
   }
  ]
 }
