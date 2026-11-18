@@ -59,6 +59,25 @@
    "same_fix": true,
    "verdict": "no meaningful difference",
    "n": 3
+  },
+  {
+   "id": 4,
+   "task": "form polish clubbed (3 items)",
+   "risk": "low ui",
+   "map_arm": {
+    "tokens": 67715,
+    "map_lookups": 3,
+    "lookups_changed_approach": 0,
+    "score_of_5": 4
+   },
+   "memory_arm": {
+    "tokens": 68282,
+    "recalls": 1,
+    "score_of_5": 4
+   },
+   "same_fix": true,
+   "verdict": "equal",
+   "n": 4
   }
  ]
 }
