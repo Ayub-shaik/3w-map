@@ -3,3 +3,10 @@ __pycache__/
 .DS_Store
 .claude/
 graft/
+
+# standard ignores (added 2026-12-05)
+.env
+.env.*
+!.env.example
+node_modules
+*.log
