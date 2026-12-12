@@ -42,6 +42,11 @@ pmap . check                             # gaps: no driver, no proof, dangling l
 
 Give your agent the rules in [`examples/OPERATING.snippet.md`](examples/OPERATING.snippet.md) (paste into `CLAUDE.md` or equivalent). A draft skill is in [`skill/SKILL.md`](skill/SKILL.md).
 
+## Measuring tokens per task type
+
+Start each task with `pmap <repo> task "<title>" --type <fix|ui|deploy|research|docs|ops|answer> --effort <low|medium|high>`.
+`pmap <repo> report` then shows the cost of every task from the session transcript, and `pmap <repo> report --by-type` groups tasks by type (tasks, API calls, fresh input, output and map tokens per task). Numbers are per repo and never pooled across repos. Tasks logged without `--type` appear as `untyped`.
+
 ## What is in here
 | Path | What |
 |---|---|
