@@ -5,7 +5,7 @@ Node kinds: goal (G-*), driver (R-*, a law/rule/brief/spec that demands somethin
 Links point UP only: serves (goal), required_by (driver, the "who"), triggered_by (decision/event, the "when" = cause), supersedes.
 Effects are never stored: they are the reverse of those links (computed).
 Commands: find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T]
-          check | task "<title>" [--effort low|medium|high] | report [--last N] | snap <weekly%> <ctx%> | stat | bench"""
+          check | task "<title>" [--type T] [--effort low|medium|high] | report [--last N] [--by-type] | snap <weekly%> <ctx%> | stat | bench"""
 import json, subprocess, os, sys, time, re
 
 def tok(s): return (len(s.encode()) + 3) // 4
@@ -243,16 +243,21 @@ def cmd_report(m, a):
         ts = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
         u = mm["usage"]; msgs.append((ts, u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0), (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)))
     now = time.time(); o = ["task | effort | wall | api calls | fresh-in | cache-read | out (think) | 3W calls/tok | 3W share of fresh+out | title"]
-    tot = [0, 0, 0, 0]
+    tot = [0, 0, 0, 0]; by = {}
     for i, t in enumerate(tasks):
         a0 = t["ts"]; a1 = tasks[i+1]["ts"] if i+1 < len(tasks) else now
         mm = [x for x in msgs if a0 <= x[0] < a1]
         fi, cr, ou, th = (sum(x[j] for x in mm) for j in (1, 2, 3, 4))
         pr = [r for r in rows if a0 <= r["ts"] < a1 and r["cmd"] not in ("task", "snap", "stat")]
-        pt = sum(r["out_tok"] for r in pr); note = t.get("note", ""); eff = re.search(r"--effort (\w+)", note); title = re.sub(r"--effort \w+", "", note).strip()[:60]
+        pt = sum(r["out_tok"] for r in pr); note = t.get("note", ""); eff = re.search(r"--effort (\w+)", note); typ = re.search(r"--type ([\w-]+)", note); title = re.sub(r"--(effort|type) [\w-]+", "", note).strip()[:60]
         wall = a1 - a0; w = f"{int(wall//60)}m{int(wall%60):02d}s" + ("+" if i+1 == len(tasks) else "")
         share = f"{100*pt/max(fi+ou,1):.1f}%"
+        tt = typ.group(1) if typ else "untyped"; by.setdefault(tt, [0, 0, 0, 0, 0]); by[tt][0] += 1; by[tt][1] += len(mm); by[tt][2] += fi; by[tt][3] += ou; by[tt][4] += pt
         o.append(f"{t['seq']} | {eff.group(1) if eff else 'medium?'} | {w} | {len(mm)} | {fi} | {cr} | {ou} ({th}) | {len(pr)}/{pt} | {share} | {title}")
+    if "--by-type" in a:
+        g = ["type | tasks | api calls | fresh-in/task | out/task | 3W tok/task"]
+        for k, v in sorted(by.items()): g.append(f"{k} | {v[0]} | {v[1]} | {v[2]//v[0]} | {v[3]//v[0]} | {v[4]//v[0]}")
+        return "\n".join(g) + "\nper task type, this repo only (proof is per repo; untyped = logged before --type existed). Tag tasks: pmap <repo> task \"<title>\" --type <fix|ui|deploy|research|docs|ops|answer> --effort <low|medium|high>"
     return "\n".join(o[:1] + o[1:][-last:]) + "\nfresh-in = input + cache-written tokens (what is newly paid per call); cache-read is re-read context; wall time includes owner wait; last row '+' = still running"
 
 CMDS = {"find": cmd_find, "why": cmd_why, "effects": cmd_effects, "open": cmd_open, "add": cmd_add, "done": cmd_done, "check": cmd_check, "task": cmd_task, "snap": cmd_snap, "stat": cmd_stat, "report": cmd_report, "bench": cmd_bench}
