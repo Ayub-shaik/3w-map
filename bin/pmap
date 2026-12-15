@@ -148,9 +148,10 @@ def cmd_add(m, a):
     m.nodes[n["id"]] = {**m.nodes.get(n["id"], {}), **n}; m.save(); return "saved " + n["id"]
 
 def cmd_done(m, a):
+    if not a or a[0].startswith("--"): return "usage: pmap <repo> done <node-id> --verified '<how checked>' [--commit <sha>]..."
     i = a[0]; n = m.nodes.get(i)
     if not n: return "unknown id"
-    commits = [a[j + 1] for j, x in enumerate(a) if x == "--commit"]; ver = a[a.index("--verified") + 1] if "--verified" in a else ""
+    commits = [a[j + 1] for j, x in enumerate(a) if x == "--commit" and j + 1 < len(a)]; vi = a.index("--verified") + 1 if "--verified" in a else len(a); ver = a[vi] if vi < len(a) else ""
     if not ver or not (commits or n.get("links", {}).get("commits") or n.get("links", {}).get("deploys")): return "REFUSED: done needs --verified '<how checked>' and a commit or deploy link"
     for c in commits:
         if subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): return f"REFUSED: commit {c} not found"
