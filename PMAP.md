@@ -10,6 +10,7 @@
 3. **If nothing in this repo changes because of it, do not record it.** A tool or repo you investigated and rejected is not recorded anywhere. Unrelated work stays out of this repo's map.
 4. **A good idea with no fitting branch** becomes a pending node (`"status":"open"`) under the right goal.
 5. **Look before you add:** `pmap <repo> find <words>`; `pmap <repo> open` lists pending items.
+6. **Use all three stores, not only the map:** the map says *why*; `mnemosyne_recall` says what the owner said or corrected; `graft ask/grep` says where the code lives. Call recall and graft before any wide read, pass the absolute repo path to pmap, and finish with `mnemosyne_remember` plus a committed node.
 
 ## Commands you need
 
