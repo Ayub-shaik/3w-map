@@ -63,3 +63,24 @@ refused, and some runs replied as if their change had been made. Pass and judge 
 permission refusals. No confirmatory series may start until agents run inside an isolated sandbox (container or bubblewrap, no
 network beyond the model API, only the fixture mounted) with no permission refusals, verified by a new pilot with zero denials.
 Tasks, checks, rubric and analysis are unchanged.
+
+## Amendment 2 (before any confirmatory run)
+**Sandbox.** The agent's only shell is `sandbox.py`: bubblewrap, no network, read-only `/usr`, only the run's own directory mounted.
+Its file tools (Read, Edit, Write, Grep, Glob) are limited to the fixture by Claude Code's permissions. The model process itself runs
+outside the sandbox, because it must reach the API. No user, project or local settings, memory, skills or other MCP servers are loaded.
+This replaces `--safe-mode` in "Arms".
+
+**Development and held-out tasks.** The six tasks in `tasks.py` have now been seen and used to improve the tool, so they are
+development tasks only. The confirmatory series uses the 18 tasks in `heldout.py` (another synthetic project, 3 per class), replacing
+"the 6 here plus 12". They were committed before the cost analysis and tool changes. Before the freeze, `pmap brief` was run by hand
+on the held-out fixture's map to check the sandbox; no agent ran a held-out task and nothing was changed because of that output.
+
+**Tool changes, made from development data only.** `pmap brief` (one lookup with why, who, commits and a `CHECK` hint when later
+commits touched the same files); `PMAP.md` says when to skip the map; the memory-tool note is printed on `pmap task` only.
+
+**Second development pilot (24 runs, not pooled, supports no claim).** No permission denials, the condition set by Amendment 1.
+All runs passed their checks in both arms; the map arm still used more tokens.
+
+**Series.** `run.py --suite heldout --reps 5 --seed 20261222 --jobs 2`: 180 runs, two judge passes per run (score = mean).
+Arm order is shuffled; two runs at a time, started only when load is at most 10. The "2 or more fewer runs of 5" rule is applied per
+task. A second model and a larger public repository are not part of this series, so results apply to this model and fixture size only.

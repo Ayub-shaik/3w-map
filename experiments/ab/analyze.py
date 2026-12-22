@@ -29,6 +29,11 @@ def main(d):
             j = [r["judge"] for r in g if r["judge"] is not None]
             print(f"| {t} | {a} | {len(g)} | {sum(r['passed'] for r in g)} | {mean(j) if j else float('nan'):.2f} | {mean([r['tokens'] or 0 for r in g]):.0f} | "
                   f"{mean([r['cost_usd'] or 0 for r in g]):.4f} | {mean([sum(x['tool_calls'] for x in r['agents']) for r in g]):.1f} | {mean([sum(x['map_reads'] for x in r['agents']) for r in g]):.1f} |")
+    print("\n| class | arm | n | passed | judge mean | tokens mean | cost $ mean |\n|---|---|---|---|---|---|---|")
+    for k in sorted({r["klass"] for r in rows}):
+        for a in "AB":
+            g = [r for r in rows if r["klass"] == k and r["arm"] == a]
+            if g: print(f"| {k} | {a} | {len(g)} | {sum(r['passed'] for r in g)} | {mean([r['judge'] or 0 for r in g]):.2f} | {mean([r['tokens'] or 0 for r in g]):.0f} | {mean([r['cost_usd'] or 0 for r in g]):.4f} |")
     print("\nEffect of the map (B vs A):")
     for key, ratio, label in (("tokens", True, "total tokens, ratio B/A"), ("cost_usd", True, "cost, ratio B/A"),
                               ("passed", False, "pass rate, difference"), ("judge", False, "judge score 0-4, difference")):
