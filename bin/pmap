@@ -91,7 +91,8 @@ def cmd_find(m, a):
 
 def changed_since(repo, node):
     """commits after the node's last linked commit that touched the same files: a hint that the node may be out of date."""
-    commits = node.get("links", {}).get("commits", [])
+    # map files come with the repo and may be hostile: only plain hashes reach git (no "--output=..." arguments)
+    commits = [c for c in node.get("links", {}).get("commits", []) if isinstance(c, str) and re.fullmatch(r"[0-9a-fA-F]{4,64}", c)]
     if not commits: return []
     def git(*a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.split()
     files = git("show", "--name-only", "--pretty=format:", commits[-1])
