@@ -4,7 +4,7 @@ Data: <repo>/.claude/map/nodes.jsonl (git-tracked). Telemetry: ~/.claude/workspa
 Node kinds: goal (G-*), driver (R-*, a law/rule/brief/spec that demands something), decision (<PFX>-NNN).
 Links point UP only: serves (goal), required_by (driver, the "who"), triggered_by (decision/event, the "when" = cause), supersedes.
 Effects are never stored: they are the reverse of those links (computed).
-Commands: find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T]
+Commands: brief <words> (one call: matches with why, who, commits, staleness) | find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T]
           step "<action>" --why "<reason>" [--node ID] | done <task-number> --verified T [--commit H] [--outcome success|partial|failed]
           check | task "<title>" [--type T] [--effort low|medium|high] | report [--last N] [--by-type] | snap <weekly%> <ctx%> | stat | bench"""
 import json, subprocess, os, sys, time, re, glob, datetime
@@ -88,6 +88,34 @@ def cmd_find(m, a):
     out = [f"{n['id']} [{n.get('status','-')}] {n['title'][:80]}" for _, n in hits[:10]]
     if len(hits) > 10: out.append(f"... +{len(hits)-10} more (narrow the words)")
     return "\n".join(out) or "no match"
+
+def changed_since(repo, node):
+    """commits after the node's last linked commit that touched the same files: a hint that the node may be out of date."""
+    # map files come with the repo and may be hostile: only plain hashes reach git (no "--output=..." arguments)
+    commits = [c for c in node.get("links", {}).get("commits", []) if isinstance(c, str) and re.fullmatch(r"[0-9a-fA-F]{4,64}", c)]
+    if not commits: return []
+    def git(*a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.split()
+    files = git("show", "--name-only", "--pretty=format:", commits[-1])
+    return git("log", "--pretty=format:%h", commits[-1] + "..HEAD", "--", *files) if files else []
+
+def cmd_brief(m, a):
+    """the one lookup to start with: up to 4 matching nodes, each with why, who, commits and a staleness hint."""
+    ws = words(" ".join(a)); hits = []
+    if not ws: return "usage: pmap <repo> brief <words about the task>"
+    for n in m.nodes.values():
+        if n["kind"] == "goal": continue
+        head = (n["id"] + " " + n["title"] + " " + " ".join(n.get("area", []))).lower(); why = n.get("why", "").lower()
+        sc = sum(2 if w[:6] in head else 1 if w[:6] in why else 0 for w in ws if len(w) > 2)
+        if sc >= 2 or (sc and len(ws) == 1): hits.append((sc, n))
+    hits.sort(key=lambda x: (-x[0], x[1]["id"]))
+    o = []
+    for _, n in hits[:4]:
+        who = "; ".join(m.nodes[x]["title"][:60] for x in n.get("required_by", []) if x in m.nodes)
+        commits = ",".join(c[:7] for c in n.get("links", {}).get("commits", []))
+        o.append(f"{n['id']} [{n.get('status','-')}] {n['title'][:90]}\n  why: {n.get('why','')[:140]}" + (f"\n  required by: {who}" if who else "") + (f"\n  commits: {commits}" if commits else ""))
+        later = changed_since(m.repo, n) if n["kind"] == "decision" else []
+        if later: o.append(f"  CHECK: later commits changed the same files ({','.join(later[:4])}); the code and newer commits win over this note")
+    return "\n".join(o) or "nothing recorded on this; go to the code"
 
 def cmd_why(m, a):
     exp = None; depth = 3; ids = []
@@ -322,7 +350,7 @@ def cmd_report(m, a):
         return "\n".join(g) + "\nper task type, this repo only (proof is per repo; untyped = logged before --type existed). Tag tasks: pmap <repo> task \"<title>\" --type <fix|ui|deploy|research|docs|ops|answer> --effort <low|medium|high>"
     return "\n".join(o[:1] + o[1:][-last:]) + "\nfresh-in = input + cache-written tokens (what is newly paid per call); cache-read is re-read context; wall time includes owner wait; last row '+' = still running" + (f"\nWARNING: {unpinned} task(s) have no recorded session; their tokens come from the newest transcript and may be wrong." if unpinned else "")
 
-CMDS = {"find": cmd_find, "why": cmd_why, "effects": cmd_effects, "open": cmd_open, "add": cmd_add, "done": cmd_done, "step": cmd_step, "check": cmd_check, "task": cmd_task, "snap": cmd_snap, "stat": cmd_stat, "report": cmd_report, "bench": cmd_bench}
+CMDS = {"brief": cmd_brief, "find": cmd_find, "why": cmd_why, "effects": cmd_effects, "open": cmd_open, "add": cmd_add, "done": cmd_done, "step": cmd_step, "check": cmd_check, "task": cmd_task, "snap": cmd_snap, "stat": cmd_stat, "report": cmd_report, "bench": cmd_bench}
 
 VERSION = "0.2.0"
 SNIPPET_MARK = "<!-- pmap rules -->"
@@ -354,7 +382,7 @@ if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[2] not in CMDS: print(__doc__); sys.exit(1)
     m = Map(resolve_repo(sys.argv[1])); c = sys.argv[2]
     out = CMDS[c](m, sys.argv[3:])
-    if c in ("find", "why", "open", "task"): out = with_note(out)
+    if c == "task": out = with_note(out)  # once per task: repeating it on every lookup only costs tokens
     print(out)
     seq = m.seq() + (1 if c == "task" else 0)
     m.log(c, out, seq, " ".join(sys.argv[3:]) if c in ("snap", "task") else "")

@@ -10,7 +10,7 @@ end_state is what the transcript shows (completed / cut_off / error), not whethe
 correctness needs an external check (see experiments/ab/)."""
 import collections, datetime, glob, json, os, re, sys
 
-READ = ("find", "why", "effects", "open", "check", "stat", "report")
+READ = ("brief", "find", "why", "effects", "open", "check", "stat", "report")
 WRITE = ("add", "done", "step", "task")
 PMAP_CALL = re.compile(r"(?:^|[\n;&|(]\s*)(?:[A-Z_]+=\S+\s+)*(?:\S*/)?pmap\s+\S+\s+(%s)\b" % "|".join(READ + WRITE))
 
@@ -18,7 +18,7 @@ def ts(s): return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).time
 
 def map_ops(name, inp):
     """(reads, writes) of the map in one tool call. Only literal `pmap <repo> <cmd>` or direct access to .claude/map is seen."""
-    if name == "Bash":
+    if name in ("Bash", "mcp__sh__run"):
         cmds = PMAP_CALL.findall(inp.get("command", ""))
         r, w = sum(c in READ for c in cmds), sum(c in WRITE for c in cmds)
         if not cmds and ".claude/map" in inp.get("command", ""): r = 1
