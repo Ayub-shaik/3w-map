@@ -56,3 +56,10 @@ same author as the tool; one vendor; cache state affects cost. Outsiders should 
     python3 experiments/ab/tasks.py
     python3 experiments/ab/run.py --out /tmp/ab-pilot --reps 2 --seed 1
     python3 experiments/ab/analyze.py /tmp/ab-pilot
+
+## Amendment 1 (after the first pilot series)
+The pilot found a harness fault: with `acceptEdits` plus a command allow-list, shell writes and some compound commands were
+refused, and some runs replied as if their change had been made. Pass and judge results from that harness mix agent quality with
+permission refusals. No confirmatory series may start until agents run inside an isolated sandbox (container or bubblewrap, no
+network beyond the model API, only the fixture mounted) with no permission refusals, verified by a new pilot with zero denials.
+Tasks, checks, rubric and analysis are unchanged.
