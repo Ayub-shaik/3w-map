@@ -5,6 +5,7 @@
 ## When to look, when to skip
 - **Look** (one call, `pmap . brief <words>`) when the task asks why or who, changes behaviour a rule may limit, or changes something other code depends on. In the same shell command, also read the files you need.
 - **Skip** the map for a plain bug or lookup that the code answers by itself.
+- `where:` lists the node's files and a `graft ask` to run; `said:` is a `mnemosyne_recall` to make (plus stored ids). Follow only the one you need.
 - One `brief` is usually enough. Use `why <id>` or `effects <id>` only when it leaves a real question. If it says nothing is recorded, do not search the map again.
 - A `CHECK:` line means the note may be out of date: verify it before relying on it.
 
@@ -18,14 +19,14 @@
 
 ## Commands you need
 ```bash
-pmap <repo> brief <words>         # matches with why, who, commits, staleness
+pmap <repo> brief <words>         # matches with why, who, commits, where, said, staleness
 pmap <repo> why <id>              # the full chain for one node
 pmap <repo> open                  # pending items
 pmap <repo> add '{"title":"...","why":"...","serves":["G-X"],"triggered_by":["ID"],"status":"open"}'
-pmap <repo> done <id> --commit <hash> --verified "how you checked"
+pmap <repo> done <id> --commit <hash> --verified "how you checked" --memory <mnemosyne-id>
 pmap <repo> check                 # links resolve, new nodes have a trigger and a goal
 ```
-`add` refuses a decision with no title, why, goal or trigger, or with an unknown id.
+`add` and `done` take `--memory <id>` and `--file <path>` (repeatable); files of linked commits are stored automatically. `add` refuses a decision with no title, why, goal or trigger, or with an unknown id.
 
 ## Proof is per repo
 Telemetry is read per repo and per task family, never pooled across repos. The first mapping of a repo is a one-time setup cost, shown separately. Nodes created before these rules are grandfathered (`PMAP_STRICT_FROM`, default 2026-11-15).

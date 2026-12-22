@@ -4,7 +4,7 @@ Data: <repo>/.claude/map/nodes.jsonl (git-tracked). Telemetry: ~/.claude/workspa
 Node kinds: goal (G-*), driver (R-*, a law/rule/brief/spec that demands something), decision (<PFX>-NNN).
 Links point UP only: serves (goal), required_by (driver, the "who"), triggered_by (decision/event, the "when" = cause), supersedes.
 Effects are never stored: they are the reverse of those links (computed).
-Commands: brief <words> (one call: matches with why, who, commits, staleness) | find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T]
+Commands: brief <words> (one call: matches with why, who, commits, staleness) | find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T] (add/done take --file P, --memory ID)
           step "<action>" --why "<reason>" [--node ID] | done <task-number> --verified T [--commit H] [--outcome success|partial|failed]
           check | task "<title>" [--type T] [--effort low|medium|high] | report [--last N] [--by-type] | snap <weekly%> <ctx%> | stat | bench"""
 import json, subprocess, os, sys, time, re, glob, datetime
@@ -89,14 +89,76 @@ def cmd_find(m, a):
     if len(hits) > 10: out.append(f"... +{len(hits)-10} more (narrow the words)")
     return "\n".join(out) or "no match"
 
+# ---- referrals: where the code lives (graft) and what was said (Mnemosyne) ----
+# Map files come with the repo and may be hostile. Their values are only printed after these filters, and only plain
+# hashes are ever given to git. pmap runs no shell, and the queries it suggests are plain words, safe to paste into one.
+HASH = r"[0-9a-fA-F]{4,64}"
+MEMID = r"[A-Za-z0-9][A-Za-z0-9_-]{3,63}"
+PATH = r"[A-Za-z0-9_.\[(][A-Za-z0-9_.@+\[\]()/-]{0,199}"
+STOP = set("the and for with from into that this not are was were its has have can but only one all per via when why who what where how then than before after no of to in on is it be by or as at an".split())
+
+def links(n, key):
+    """links.<key> of a node as a list of strings, whatever shape the file really has."""
+    d = n.get("links"); v = d.get(key) if isinstance(d, dict) else None
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+def valid(values, pattern):
+    return [x for x in values if re.fullmatch(pattern, x)]
+
+def safe_paths(values):
+    """repo-relative paths only: nothing absolute, no '..', no option-like or shell-special text."""
+    return [x for x in valid(values, PATH) if ".." not in x.split("/")]
+
+def git_out(repo, *a):
+    return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, errors="replace").stdout.splitlines()
+
+def commit_files(repo, commit):
+    """files a commit changed (a merge counts against its first parent); the map's own files are noise."""
+    if not re.fullmatch(HASH, commit): return []
+    out = git_out(repo, "log", "-1", "--diff-merges=first-parent", "--name-only", "--pretty=format:", commit, "--")
+    return [f for f in out if f and not f.startswith(".claude/map/")]
+
+def node_files(m, n):
+    """stored files and docs first, then those of the last two linked commits; only paths that still exist."""
+    found = links(n, "files") + links(n, "docs")
+    for c in valid(links(n, "commits"), HASH)[-2:]: found += commit_files(m.repo, c)
+    return [f for f in dict.fromkeys(safe_paths(found)) if os.path.exists(os.path.join(m.repo, f))]
+
+def query(n, key):
+    """search words: the node's own 'graft' / 'recall' text if it has one, else keywords of its title."""
+    own = n.get(key); text = own if isinstance(own, str) and own.strip() else str(n.get("title", ""))
+    w = [x for x in re.findall(r"[A-Za-z0-9_]{3,}", text) if x.lower() not in STOP]
+    return " ".join(list(dict.fromkeys(w))[:4])
+
+def project(m):
+    """repo name for the memory prefix: the main checkout's name, also when run inside a git worktree."""
+    out = git_out(m.repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    name = os.path.basename(os.path.dirname(out[0])) if out and os.path.basename(out[0]) == ".git" else m.name
+    return re.sub(r"[^A-Za-z0-9_.-]", "", name)
+
+def referrals(m, n):
+    """(where, said) for one node; '' when there is nothing useful to point at."""
+    if n.get("kind") == "goal" or n.get("status") == "superseded": return "", ""
+    files = node_files(m, n); g = query(n, "graft"); where = ""
+    if n.get("kind") == "decision" or files:
+        where = ", ".join(files[:4]) + (f" (+{len(files)-4})" if len(files) > 4 else "")
+        if g: where += (" | " if where else "") + f'graft ask "{g}"'
+    q = query(n, "recall"); ids = valid(links(n, "mnemosyne"), MEMID)[:4]
+    said = f'mnemosyne_recall "{project(m)}/ {q}"' if q else ""
+    if ids: said += (" | " if said else "") + "ids " + ",".join(ids)
+    return where, said
+
+def stored_refs(n):
+    """short pointer for a node met along a who/when chain: only what it already has on record (no git, no queries)."""
+    r = safe_paths(links(n, "files") + links(n, "docs"))[:2] + ["mem " + x for x in valid(links(n, "mnemosyne"), MEMID)[:2]]
+    return " [see " + ", ".join(r) + "]" if r else ""
+
 def changed_since(repo, node):
     """commits after the node's last linked commit that touched the same files: a hint that the node may be out of date."""
-    # map files come with the repo and may be hostile: only plain hashes reach git (no "--output=..." arguments)
-    commits = [c for c in node.get("links", {}).get("commits", []) if isinstance(c, str) and re.fullmatch(r"[0-9a-fA-F]{4,64}", c)]
+    commits = valid(links(node, "commits"), HASH)
     if not commits: return []
-    def git(*a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.split()
-    files = git("show", "--name-only", "--pretty=format:", commits[-1])
-    return git("log", "--pretty=format:%h", commits[-1] + "..HEAD", "--", *files) if files else []
+    files = commit_files(repo, commits[-1])
+    return git_out(repo, "log", "--pretty=format:%h", commits[-1] + "..HEAD", "--", *files) if files else []
 
 def cmd_brief(m, a):
     """the one lookup to start with: up to 4 matching nodes, each with why, who, commits and a staleness hint."""
@@ -110,9 +172,12 @@ def cmd_brief(m, a):
     hits.sort(key=lambda x: (-x[0], x[1]["id"]))
     o = []
     for _, n in hits[:4]:
-        who = "; ".join(m.nodes[x]["title"][:60] for x in n.get("required_by", []) if x in m.nodes)
-        commits = ",".join(c[:7] for c in n.get("links", {}).get("commits", []))
+        who = "; ".join(m.nodes[x]["title"][:60] + stored_refs(m.nodes[x]) for x in n.get("required_by", []) if x in m.nodes)
+        commits = ",".join(c[:7] for c in valid(links(n, "commits"), HASH))
         o.append(f"{n['id']} [{n.get('status','-')}] {n['title'][:90]}\n  why: {n.get('why','')[:140]}" + (f"\n  required by: {who}" if who else "") + (f"\n  commits: {commits}" if commits else ""))
+        where, said = referrals(m, n)
+        if where: o.append("  where: " + where)
+        if said: o.append("  said: " + said)
         later = changed_since(m.repo, n) if n["kind"] == "decision" else []
         if later: o.append(f"  CHECK: later commits changed the same files ({','.join(later[:4])}); the code and newer commits win over this note")
     return "\n".join(o) or "nothing recorded on this; go to the code"
@@ -134,17 +199,20 @@ def cmd_why(m, a):
     if n.get("supersedes"): o.append("  SUPERSEDES " + ", ".join(n["supersedes"]))
     sup = [x["id"] for x in m.nodes.values() if n["id"] in x.get("supersedes", [])]
     if sup: o.append("  SUPERSEDED BY " + ", ".join(sup))
-    lk = n.get("links", {}); o.append("  EVIDENCE " + (", ".join(f"{k}:{len(v)}" for k, v in lk.items() if v) or "none") + ("  VERIFIED: " + n["verified"] if n.get("verified") else "  UNVERIFIED"))
+    where, said = referrals(m, n)
+    if where: o.append("4 WHERE " + where)
+    if said: o.append("  SAID  " + said)
+    lk = n.get("links") if isinstance(n.get("links"), dict) else {}; o.append("  EVIDENCE " + (", ".join(f"{k}:{len(v)}" for k, v in lk.items() if isinstance(v, list) and v) or "none") + ("  VERIFIED: " + n["verified"] if n.get("verified") else "  UNVERIFIED"))
     if exp == "when":
         cur = n.get("triggered_by", []); d = 0
         while cur and d < depth:
             d += 1; nx = []
             for x in cur:
-                y = m.nodes.get(x, {}); o.append(f"  <- when{d}: {m.t(x)} | why: {y.get('why','')[:80]}"); nx += y.get("triggered_by", [])
+                y = m.nodes.get(x, {}); o.append(f"  <- when{d}: {m.t(x)} | why: {y.get('why','')[:80]}{stored_refs(y)}"); nx += y.get("triggered_by", [])
             cur = nx
     if exp == "who":
         for x in m.up(n["id"], depth):
-            y = m.nodes.get(x, {}); o.append(f"  ^ who: {m.t(x)} | {y.get('why','')[:80]}")
+            y = m.nodes.get(x, {}); o.append(f"  ^ who: {m.t(x)} | {y.get('why','')[:80]}{stored_refs(y)}")
     return "\n".join(o)
 
 def cmd_effects(m, a):
@@ -170,9 +238,26 @@ RULE = ("Record a node only if it changes this repo's code or plan, or is pendin
         "triggered_by = its real cause (required); serves = a goal (inherit the trigger's goal unless it clearly belongs to another); required_by only if a driver exists. "
         "Rejected ideas and unrelated work are not recorded.")
 
+def flag_values(a, flag):
+    return [a[j + 1] for j, x in enumerate(a) if x == flag and j + 1 < len(a)]
+
+def capture(m, n, a):
+    """merge --file / --memory and the files of linked commits into n["links"]; returns a refusal or None."""
+    lk = n.get("links", {})
+    if not isinstance(lk, dict) or any(not isinstance(lk.get(k, []), list) for k in ("commits", "files", "mnemosyne")):
+        return "REFUSED: links must be an object with lists (commits, files, mnemosyne)"
+    ids = links(n, "mnemosyne") + flag_values(a, "--memory"); files = links(n, "files") + flag_values(a, "--file")
+    bad = [x for x in ids if x not in valid(ids, MEMID)] + [x for x in files if x not in safe_paths(files)]
+    if bad: return "REFUSED: not a memory id or repo-relative path: " + ", ".join(repr(x) for x in bad[:3])
+    # stored so the pointer survives a squash or rebase that drops the commit
+    for c in valid(links(n, "commits"), HASH): files += safe_paths(commit_files(m.repo, c))[:12]
+    for k, v in (("mnemosyne", ids), ("files", files)):
+        if v: n.setdefault("links", {})[k] = list(dict.fromkeys(v))
+    return None
+
 def cmd_add(m, a):
     if not a:
-        return "usage: pmap <repo> add '<json>'  e.g. '{\"title\":\"...\",\"why\":\"...\",\"serves\":[\"G-X\"],\"triggered_by\":[\"ID\"],\"status\":\"open\"}'\n" + RULE
+        return "usage: pmap <repo> add '<json>' [--file <path>]... [--memory <id>]...  e.g. '{\"title\":\"...\",\"why\":\"...\",\"serves\":[\"G-X\"],\"triggered_by\":[\"ID\"],\"status\":\"open\"}'\n" + RULE
     try: n = json.loads(a[0])
     except ValueError as e: return f"REFUSED: argument is not valid JSON ({e})"
     n.setdefault("kind", "decision"); n.setdefault("date", time.strftime("%Y-%m-%d"))
@@ -184,18 +269,31 @@ def cmd_add(m, a):
     if "id" not in n:
         pfx = os.environ.get("PMAP_PFX", m.name[:2].upper()); k = max([int(x.split("-")[1]) for x in m.nodes if x.startswith(pfx + "-") and x.split("-")[1].isdigit()] + [0]) + 1
         n["id"] = f"{pfx}-{k:03d}"
-    m.nodes[n["id"]] = {**m.nodes.get(n["id"], {}), **n}; m.save(); return "saved " + n["id"]
+    old = m.nodes.get(n["id"], {})
+    if isinstance(n.get("links", {}), dict) and isinstance(old.get("links"), dict): n["links"] = {**old["links"], **n.get("links", {})}
+    n = {**old, **n}
+    refused = capture(m, n, a[1:])
+    if refused: return refused
+    m.nodes[n["id"]] = n; m.save()
+    hint = "" if n["kind"] != "decision" or links(n, "mnemosyne") else " (if memory holds what was said, add --memory <id>)"
+    return "saved " + n["id"] + hint
 
 def cmd_done(m, a):
     if not a or a[0].startswith("--"): return "usage: pmap <repo> done <node-id> --verified '<how checked>' [--commit <sha>]..."
     if a[0].isdigit(): return close_task(m, int(a[0]), a[1:])
     i = a[0]; n = m.nodes.get(i)
     if not n: return "unknown id"
-    commits = [a[j + 1] for j, x in enumerate(a) if x == "--commit" and j + 1 < len(a)]; vi = a.index("--verified") + 1 if "--verified" in a else len(a); ver = a[vi] if vi < len(a) else ""
-    if not ver or not (commits or n.get("links", {}).get("commits") or n.get("links", {}).get("deploys")): return "REFUSED: done needs --verified '<how checked>' and a commit or deploy link"
+    commits = flag_values(a, "--commit"); vi = a.index("--verified") + 1 if "--verified" in a else len(a); ver = a[vi] if vi < len(a) else ""
+    if not ver or not (commits or links(n, "commits") or links(n, "deploys")): return "REFUSED: done needs --verified '<how checked>' and a commit or deploy link"
     for c in commits:
-        if subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): return f"REFUSED: commit {c} not found"
-        n.setdefault("links", {}).setdefault("commits", []).append(c)
+        if not re.fullmatch(HASH, c) or subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): return f"REFUSED: commit {c} not found"
+    n = json.loads(json.dumps(n))  # work on a copy: a refusal must leave the node untouched
+    if commits:
+        if not isinstance(n.get("links", {}), dict): return "REFUSED: links of this node is not an object"
+        n.setdefault("links", {})["commits"] = list(dict.fromkeys(links(n, "commits") + commits))
+    refused = capture(m, n, a[1:])
+    if refused: return refused
+    m.nodes[i] = n
     n["status"] = "done"; n["verified"] = ver + " (" + time.strftime("%Y-%m-%d") + ")"; m.save(); return "done " + i
 
 def opt(a, flag, default=""):
@@ -238,8 +336,8 @@ def cmd_check(m, a):
                 elif bad: legacy[msg] = legacy.get(msg, 0) + 1
             if n.get("status") == "done" and not n.get("verified"): o.append(f"{n['id']}: done without verification")
             if n.get("why", "").lower().startswith(("owner wanted", "because the owner")): o.append(f"{n['id']}: why is a wish, not a reason")
-        for c in n.get("links", {}).get("commits", []):
-            if subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): o.append(f"{n['id']}: commit {c} not found")
+        for c in links(n, "commits"):
+            if not re.fullmatch(HASH, c) or subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): o.append(f"{n['id']}: commit {c} not found")
     if legacy: o.append("older nodes (before the rules, not listed): " + ", ".join(f"{v} {k}" for k, v in legacy.items()))
     return "\n".join(o) or "map ok"
 
