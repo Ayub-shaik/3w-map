@@ -53,6 +53,8 @@ def scrub(text, repo):
 def one(run, task, a, T, rules_text):
     base = tempfile.mkdtemp(prefix="abx-"); repo = os.path.join(base, SUITES[a.suite][1])
     hashes = T.build(repo, run["arm"] == "B")
+    # bytecode from an agent's test run is not work: without this it fails "change no files" checks and puts binary data in the diff
+    open(os.path.join(repo, ".git", "info", "exclude"), "a").write("__pycache__/\n*.pyc\n")
     for d in ("bin", "tele", "judge"): os.makedirs(os.path.join(base, d))
     system = COMMON
     if run["arm"] == "B":
@@ -78,6 +80,7 @@ def one(run, task, a, T, rules_text):
     diff += "".join(f"\n+++ new file {f}\n" + open(os.path.join(repo, f), errors="replace").read()[:3000] for f in new)
     packet = f"TASK: {task['prompt']}\n\nREPLY:\n{scrub(answer, repo)[:4000]}\n\nDIFF:\n{scrub(diff, repo)[:6000] or '(no files changed)'}"
     system = RUBRIC % getattr(T, "PROJECT_RULES", DEV_RULES)
+    packet = packet.replace("\0", "")
     scores, replies = [], []
     for _ in range(2):  # two independent judge passes
         wait_load(a.max_load)

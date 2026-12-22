@@ -84,3 +84,10 @@ All runs passed their checks in both arms; the map arm still used more tokens.
 **Series.** `run.py --suite heldout --reps 5 --seed 20261222 --jobs 2`: 180 runs, two judge passes per run (score = mean).
 Arm order is shuffled; two runs at a time, started only when load is at most 10. The "2 or more fewer runs of 5" rule is applied per
 task. A second model and a larger public repository are not part of this series, so results apply to this model and fixture size only.
+
+## Amendment 3: first confirmatory series aborted by a harness bug
+Series `confirm1` (frozen at bf00b6d) stopped after 65 of 180 runs: bytecode files written by an agent's test run went into the
+judge packet and the null bytes crashed the runner. The same files would also have failed the "change no files" check of question
+tasks. `run.py` now excludes bytecode from the fixture's git status and strips null bytes. Tasks, checks, rubric, analysis and tool
+are unchanged. The fix was made without computing any result of `confirm1`. Its 65 runs are kept and reported separately; they are
+not pooled. The series restarts from zero as `confirm2`, with the same seed and command.
