@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Per-agent telemetry from Claude Code transcripts (API usage and tool records; nothing self-reported).
+
+  agent-telemetry <transcript.jsonl>...           one JSON row per transcript
+  agent-telemetry --session <session-id>          the main agent and each of its sub-agents
+  add --record [FILE] to append rows to FILE (default ~/.claude/workspace/telemetry/agents.jsonl), one per agent
+
+Rows hold counts, ids and tool names only: no prompts, answers, paths or file content.
+end_state is what the transcript shows (completed / cut_off / error), not whether the work was right:
+correctness needs an external check (see experiments/ab/)."""
+import collections, datetime, glob, json, os, re, sys
+
+READ = ("find", "why", "effects", "open", "check", "stat", "report")
+WRITE = ("add", "done", "step", "task")
+PMAP_CALL = re.compile(r"(?:^|[\n;&|(]\s*)(?:[A-Z_]+=\S+\s+)*(?:\S*/)?pmap\s+\S+\s+(%s)\b" % "|".join(READ + WRITE))
+
+def ts(s): return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+def map_ops(name, inp):
+    """(reads, writes) of the map in one tool call. Only literal `pmap <repo> <cmd>` or direct access to .claude/map is seen."""
+    if name == "Bash":
+        cmds = PMAP_CALL.findall(inp.get("command", ""))
+        r, w = sum(c in READ for c in cmds), sum(c in WRITE for c in cmds)
+        if not cmds and ".claude/map" in inp.get("command", ""): r = 1
+        return r, w
+    path = str(inp.get("file_path") or inp.get("path") or "")
+    if ".claude/map" not in path: return 0, 0
+    return (0, 1) if name in ("Write", "Edit") else (1, 0)
+
+def measure(path):
+    msgs, uses, errors, times, models, last_stop, api_error = {}, {}, set(), [], set(), None, False
+    result_len = {}
+    for line in open(path):
+        try: d = json.loads(line)
+        except Exception: continue
+        if d.get("timestamp"): times.append(ts(d["timestamp"]))
+        m = d.get("message")
+        if not isinstance(m, dict): continue
+        content = m.get("content") if isinstance(m.get("content"), list) else []
+        if d.get("type") == "assistant":
+            if d.get("isApiErrorMessage"): api_error = True; continue
+            u = m.get("usage") or {}
+            v = dict(input=u.get("input_tokens") or 0, cache_write=u.get("cache_creation_input_tokens") or 0,
+                     cache_read=u.get("cache_read_input_tokens") or 0, output=u.get("output_tokens") or 0,
+                     thinking=(u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
+            k = m.get("id") or d.get("uuid")
+            msgs[k] = {f: max(x, msgs.get(k, {}).get(f, 0)) for f, x in v.items()}
+            if m.get("model") and m["model"] != "<synthetic>": models.add(m["model"])
+            last_stop = m.get("stop_reason") or last_stop
+            for c in content:
+                if c.get("type") == "tool_use": uses[c["id"]] = (c.get("name", "?"), c.get("input") or {})
+        else:
+            for c in content:
+                if isinstance(c, dict) and c.get("type") == "tool_result":
+                    result_len[c.get("tool_use_id")] = len(json.dumps(c.get("content", "")).encode())
+                    if c.get("is_error"): errors.add(c.get("tool_use_id"))
+    tok = {f: sum(x[f] for x in msgs.values()) for f in ("input", "cache_write", "cache_read", "output", "thinking")}
+    tok["total"] = tok["input"] + tok["cache_write"] + tok["cache_read"] + tok["output"]
+    reads = writes = read_bytes = 0
+    for i, (name, inp) in uses.items():
+        r, w = map_ops(name, inp); reads += r; writes += w
+        if r: read_bytes += result_len.get(i, 0)
+    return dict(agent=os.path.basename(path).rsplit(".", 1)[0], started=int(min(times)) if times else 0,
+                wall_s=round(max(times) - min(times), 1) if times else 0, models=sorted(models), api_calls=len(msgs), tokens=tok,
+                tool_calls=len(uses), tools=dict(collections.Counter(n for n, _ in uses.values())), tool_errors=len(errors),
+                map_reads=reads, map_writes=writes, map_read_tokens_est=(read_bytes + 3) // 4,
+                end_state="error" if api_error else "completed" if last_stop in ("end_turn", "stop_sequence") else "cut_off")
+
+def main(a):
+    record = None
+    if "--record" in a:
+        i = a.index("--record"); nxt = a[i + 1] if i + 1 < len(a) and not a[i + 1].startswith("--") and a[i + 1].endswith("telemetry.jsonl") else None
+        record = nxt or os.path.expanduser("~/.claude/workspace/telemetry/agents.jsonl"); del a[i:i + (2 if nxt else 1)]
+    if a[:1] == ["--session"] and len(a) == 2:
+        base = os.path.expanduser("~/.claude/projects/*/" + glob.escape(a[1]))
+        a = glob.glob(base + ".jsonl") + glob.glob(base + "/subagents/*.jsonl")
+    if not a or a[0].startswith("-"): sys.exit(__doc__)
+    rows = [measure(p) for p in a]
+    for r in rows: print(json.dumps(r))
+    if record:
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        old = {}
+        if os.path.exists(record):
+            for l in open(record): x = json.loads(l); old[x["agent"]] = x
+        old.update({r["agent"]: r for r in rows})
+        with open(record, "w") as f: f.writelines(json.dumps(x) + "\n" for x in old.values())
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -5,8 +5,9 @@ Node kinds: goal (G-*), driver (R-*, a law/rule/brief/spec that demands somethin
 Links point UP only: serves (goal), required_by (driver, the "who"), triggered_by (decision/event, the "when" = cause), supersedes.
 Effects are never stored: they are the reverse of those links (computed).
 Commands: find <words> | why <id> [--expand who|when] [--depth N] | effects <id> [--top N] | open | add '<json>' | done <id> --commit H [--verified T]
+          step "<action>" --why "<reason>" [--node ID] | done <task-number> --verified T [--commit H] [--outcome success|partial|failed]
           check | task "<title>" [--type T] [--effort low|medium|high] | report [--last N] [--by-type] | snap <weekly%> <ctx%> | stat | bench"""
-import json, subprocess, os, sys, time, re
+import json, subprocess, os, sys, time, re, glob, datetime
 
 def tok(s): return (len(s.encode()) + 3) // 4
 
@@ -25,7 +26,7 @@ class Map:
         s.repo = repo; s.name = os.path.basename(repo)
         s.dir = mapdir or os.path.join(repo, ".claude", "map"); os.makedirs(s.dir, exist_ok=True)
         s.file = os.path.join(s.dir, "nodes.jsonl")
-        s.tele = tele or os.path.expanduser(f"~/.claude/workspace/telemetry/pmap-{s.name}.jsonl")
+        s.tele = tele or os.path.join(os.path.expanduser(os.environ.get("PMAP_TELEMETRY_DIR", "~/.claude/workspace/telemetry")), f"pmap-{s.name}.jsonl")
         os.makedirs(os.path.dirname(s.tele), exist_ok=True)
         s.nodes = {}
         if os.path.exists(s.file):
@@ -56,9 +57,13 @@ class Map:
         return out
     def rev(s, i):
         return [n for n in s.nodes.values() if i in n.get("triggered_by", []) + n.get("required_by", []) + n.get("serves", []) + n.get("supersedes", [])]
-    def log(s, cmd, out, seq, note=""):
-        with open(s.tele, "a") as f:
-            f.write(json.dumps({"ts": int(time.time()), "cmd": cmd, "out_tok": tok(out), "seq": seq, "nodes": len(s.nodes), "note": note}) + "\n")
+    def log(s, cmd, out, seq, note="", **extra):
+        row = {"ts": int(time.time()), "cmd": cmd, "out_tok": tok(out), "seq": seq, "nodes": len(s.nodes), "note": note, **extra}
+        sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if sid: row["session"] = sid  # ties the task to the transcript that pays for it
+        with open(s.tele, "a") as f: f.write(json.dumps(row) + "\n")
+    def rows(s):
+        return [json.loads(l) for l in open(s.tele) if l.strip()] if os.path.exists(s.tele) else []
     def seq(s):
         n = 0
         if os.path.exists(s.tele):
@@ -155,6 +160,7 @@ def cmd_add(m, a):
 
 def cmd_done(m, a):
     if not a or a[0].startswith("--"): return "usage: pmap <repo> done <node-id> --verified '<how checked>' [--commit <sha>]..."
+    if a[0].isdigit(): return close_task(m, int(a[0]), a[1:])
     i = a[0]; n = m.nodes.get(i)
     if not n: return "unknown id"
     commits = [a[j + 1] for j, x in enumerate(a) if x == "--commit" and j + 1 < len(a)]; vi = a.index("--verified") + 1 if "--verified" in a else len(a); ver = a[vi] if vi < len(a) else ""
@@ -163,6 +169,33 @@ def cmd_done(m, a):
         if subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): return f"REFUSED: commit {c} not found"
         n.setdefault("links", {}).setdefault("commits", []).append(c)
     n["status"] = "done"; n["verified"] = ver + " (" + time.strftime("%Y-%m-%d") + ")"; m.save(); return "done " + i
+
+def opt(a, flag, default=""):
+    return a[a.index(flag) + 1] if flag in a and a.index(flag) + 1 < len(a) else default
+
+def close_task(m, seq, a):
+    """close task <seq> (a number from `pmap task`). The end of its measured window is now."""
+    if not any(r["cmd"] == "task" and r["seq"] == seq for r in m.rows()): return f"unknown task number {seq}"
+    if any(r["cmd"] == "close" and r["seq"] == seq for r in m.rows()): return f"task {seq} is already closed"
+    ver, outcome = opt(a, "--verified"), opt(a, "--outcome", "success")
+    if not ver: return "REFUSED: closing a task needs --verified '<how checked>'"
+    if outcome not in ("success", "partial", "failed"): return "REFUSED: --outcome is success, partial or failed"
+    commits = [a[j + 1] for j, x in enumerate(a) if x == "--commit" and j + 1 < len(a)]
+    for c in commits:
+        if subprocess.call(["git", "-C", m.repo, "cat-file", "-e", c + "^{commit}"], stderr=subprocess.DEVNULL): return f"REFUSED: commit {c} not found"
+    m.log("close", "", seq, ver[:200], outcome=outcome, commits=commits)
+    return f"task {seq} closed ({outcome})"
+
+def cmd_step(m, a):
+    """one line per action with its reason, kept in steps.jsonl so the decision map itself stays small."""
+    why, node = opt(a, "--why"), opt(a, "--node")
+    what = a[0] if a and not a[0].startswith("--") else ""
+    if not what or not why: return "usage: pmap <repo> step '<action>' --why '<reason>' [--node ID]"
+    if node and node not in m.nodes: return f"REFUSED: unknown node id {node}"
+    row = {"ts": int(time.time()), "task": m.seq(), "step": what[:200], "why": why[:300]}
+    if node: row["node"] = node
+    with open(os.path.join(m.dir, "steps.jsonl"), "a") as f: f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return "step recorded"
 
 def cmd_check(m, a):
     o = []; legacy = {}
@@ -230,44 +263,66 @@ def cmd_bench(m, a):
         shutil.rmtree(d)
     return "\n".join(out)
 
+def usage_rows(paths):
+    """one row per API message. A message is streamed over several transcript lines, so keep the largest value of each counter."""
+    by = {}
+    for p in paths:
+        for l in open(p):
+            try: d = json.loads(l)
+            except Exception: continue
+            mm = d.get("message")
+            if d.get("type") != "assistant" or not isinstance(mm, dict) or "usage" not in mm: continue
+            u = mm["usage"]
+            v = [u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0), (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)]
+            k = mm.get("id") or d.get("uuid")
+            if k in by: by[k][1:] = [max(x, y) for x, y in zip(by[k][1:], v)]
+            else: by[k] = [datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()] + v
+    return list(by.values())
+
+def transcripts(session):
+    """the session's own transcript plus its sub-agents'"""
+    base = os.path.expanduser("~/.claude/projects/*/" + session)
+    return glob.glob(base + ".jsonl") + glob.glob(base + "/subagents/*.jsonl")
+
 def cmd_report(m, a):
     """per-task cost from the session transcript (real API usage) joined with pmap's own meter. flags: --last N, --transcript FILE"""
-    import glob, datetime
-    tr = a[a.index("--transcript")+1] if "--transcript" in a else max(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")), key=os.path.getmtime)
-    last = int(a[a.index("--last")+1]) if "--last" in a else 99
-    rows = [json.loads(l) for l in open(m.tele)] if os.path.exists(m.tele) else []
+    last = int(opt(a, "--last", "99")); forced = opt(a, "--transcript")
+    rows = m.rows()
     tasks = [r for r in rows if r["cmd"] == "task"]
     if not tasks: return "no tasks logged"
-    msgs, seen = [], set()
-    for l in open(tr):
-        try: d = json.loads(l)
-        except Exception: continue
-        mm = d.get("message"); 
-        if not isinstance(mm, dict) or "usage" not in mm or d.get("type") != "assistant": continue
-        k = (mm.get("id"), json.dumps(mm["usage"].get("output_tokens")), d.get("timestamp"))
-        if mm.get("id") and mm["id"] in seen: continue
-        seen.add(mm.get("id") or k)
-        ts = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
-        u = mm["usage"]; msgs.append((ts, u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0), u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0), (u.get("output_tokens_details") or {}).get("thinking_tokens", 0)))
+    closed = {r["seq"]: r for r in rows if r["cmd"] == "close"}
+    newest = None; cache = {}; unpinned = 0
+    def msgs_for(t):
+        nonlocal newest
+        paths = [forced] if forced else transcripts(t["session"]) if t.get("session") else None
+        if paths is None:  # tasks logged before sessions were recorded
+            if newest is None: newest = sorted(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")), key=os.path.getmtime)[-1:]
+            paths = newest
+        key = tuple(paths)
+        if key not in cache: cache[key] = usage_rows(paths)
+        return cache[key]
     now = time.time(); o = ["task | effort | wall | api calls | fresh-in | cache-read | out (think) | 3W calls/tok | 3W share of fresh+out | title"]
     tot = [0, 0, 0, 0]; by = {}
     for i, t in enumerate(tasks):
         a0 = t["ts"]; a1 = tasks[i+1]["ts"] if i+1 < len(tasks) else now
-        mm = [x for x in msgs if a0 <= x[0] < a1]
+        c = closed.get(t["seq"])
+        if c: a1 = min(a1, c["ts"] + 1)
+        mm = [x for x in msgs_for(t) if a0 <= x[0] < a1]
+        unpinned += not t.get("session") and not forced
         fi, cr, ou, th = (sum(x[j] for x in mm) for j in (1, 2, 3, 4))
-        pr = [r for r in rows if a0 <= r["ts"] < a1 and r["cmd"] not in ("task", "snap", "stat")]
+        pr = [r for r in rows if a0 <= r["ts"] < a1 and r["cmd"] not in ("task", "snap", "stat", "close", "report")]
         pt = sum(r["out_tok"] for r in pr); note = t.get("note", ""); eff = re.search(r"--effort (\w+)", note); typ = re.search(r"--type ([\w-]+)", note); title = re.sub(r"--(effort|type) [\w-]+", "", note).strip()[:60]
-        wall = a1 - a0; w = f"{int(wall//60)}m{int(wall%60):02d}s" + ("+" if i+1 == len(tasks) else "")
+        wall = a1 - a0; w = f"{int(wall//60)}m{int(wall%60):02d}s" + ("+" if i+1 == len(tasks) and not c else "")
         share = f"{100*pt/max(fi+ou,1):.1f}%"
         tt = typ.group(1) if typ else "untyped"; by.setdefault(tt, [0, 0, 0, 0, 0]); by[tt][0] += 1; by[tt][1] += len(mm); by[tt][2] += fi; by[tt][3] += ou; by[tt][4] += pt
-        o.append(f"{t['seq']} | {eff.group(1) if eff else 'medium?'} | {w} | {len(mm)} | {fi} | {cr} | {ou} ({th}) | {len(pr)}/{pt} | {share} | {title}")
+        o.append(f"{t['seq']} | {eff.group(1) if eff else 'medium?'} | {w} | {len(mm)} | {fi} | {cr} | {ou} ({th}) | {len(pr)}/{pt} | {share} | {title}" + (f" [{c['outcome']}]" if c else " [not closed]"))
     if "--by-type" in a:
         g = ["type | tasks | api calls | fresh-in/task | out/task | 3W tok/task"]
         for k, v in sorted(by.items()): g.append(f"{k} | {v[0]} | {v[1]} | {v[2]//v[0]} | {v[3]//v[0]} | {v[4]//v[0]}")
         return "\n".join(g) + "\nper task type, this repo only (proof is per repo; untyped = logged before --type existed). Tag tasks: pmap <repo> task \"<title>\" --type <fix|ui|deploy|research|docs|ops|answer> --effort <low|medium|high>"
-    return "\n".join(o[:1] + o[1:][-last:]) + "\nfresh-in = input + cache-written tokens (what is newly paid per call); cache-read is re-read context; wall time includes owner wait; last row '+' = still running"
+    return "\n".join(o[:1] + o[1:][-last:]) + "\nfresh-in = input + cache-written tokens (what is newly paid per call); cache-read is re-read context; wall time includes owner wait; last row '+' = still running" + (f"\nWARNING: {unpinned} task(s) have no recorded session; their tokens come from the newest transcript and may be wrong." if unpinned else "")
 
-CMDS = {"find": cmd_find, "why": cmd_why, "effects": cmd_effects, "open": cmd_open, "add": cmd_add, "done": cmd_done, "check": cmd_check, "task": cmd_task, "snap": cmd_snap, "stat": cmd_stat, "report": cmd_report, "bench": cmd_bench}
+CMDS = {"find": cmd_find, "why": cmd_why, "effects": cmd_effects, "open": cmd_open, "add": cmd_add, "done": cmd_done, "step": cmd_step, "check": cmd_check, "task": cmd_task, "snap": cmd_snap, "stat": cmd_stat, "report": cmd_report, "bench": cmd_bench}
 
 VERSION = "0.2.0"
 SNIPPET_MARK = "<!-- pmap rules -->"
